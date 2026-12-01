@@ -2624,3 +2624,8 @@ This supersedes the 2026-12-01 13:07 monitoring state. Preserve all earlier hist
 ## Wording correction — 2026-12-01 16:16 Africa/Tunis
 
 The 13:53 canonical handoff says **no build was manually triggered** during that checkpoint; it does not assert that no automatic push-triggered run occurred. The active wrapper workflow is configured for every push, and the Android-only workflow has a push trigger for the active branch. The currently exposed connector cannot enumerate those push runs or check-runs for the newer documentation tip, so whether automatic runs were created and their outcomes remain unknown. Exact-head CI for the current documentation tip must remain **unverified** until run/job records for that SHA are available.
+
+
+## Descriptor-pool allocation boundary review — 2026-12-01 16:17 Africa/Tunis
+
+PanVK's descriptor-pool path accumulates descriptor counts in 64 bits and checks the descriptor-byte multiplication before allocating one backing BO; allocation failures are propagated and the VMA heap is initialized from the returned BO size. The Kbase backend still computes page count as `(size + 4095) / 4096` and the dma-heap path rounds with `ALIGN_POT(size, 4096)` without an explicit pre-rounding overflow guard. A deliberately extreme near-`UINT64_MAX` descriptor-pool request can therefore wrap during page rounding before the Kbase ioctl (likely rejected by the kernel, but not cleanly rejected by PanVK). This is a source-level hardening opportunity, not a demonstrated device crash: add a checked page-rounding helper and boundary tests in an isolated branch before changing allocation policy. No source code was changed in this audit.
