@@ -63,6 +63,7 @@
 #include "drm-uapi/panthor_drm.h"
 
 #include "kbase_kmod.h"
+#include "kbase_kmod_utils.h"
 #include "pan_kmod_backend.h"
 #include "pan_props.h"
 #include "pan_trace.h"
@@ -1850,8 +1851,14 @@ kbase_kmod_bo_alloc_dmabuf(struct pan_kmod_dev *dev, uint64_t size,
    struct kbase_kmod_dev *kbase_dev =
       container_of(dev, struct kbase_kmod_dev, base);
    const uint64_t page_size = 4096;
+   uint64_t aligned_size;
+   if (!kbase_kmod_align_size(size, page_size, &aligned_size)) {
+      mesa_loge("kbase: dma-heap BO size overflows page alignment");
+      return NULL;
+   }
+
    struct dma_heap_allocation_data alloc = {
-      .len = ALIGN_POT(size, page_size),
+      .len = aligned_size,
       .fd_flags = O_RDWR | O_CLOEXEC,
    };
 
@@ -1881,7 +1888,12 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
       return kbase_kmod_bo_alloc_dmabuf(dev, size, kmod_flags);
 
    const uint64_t page_size = 4096;
-   uint64_t va_pages = (size + page_size - 1) / page_size;
+   uint64_t aligned_size;
+   if (!kbase_kmod_align_size(size, page_size, &aligned_size)) {
+      mesa_loge("kbase: BO size overflows page alignment");
+      return NULL;
+   }
+   uint64_t va_pages = aligned_size / page_size;
 
    struct kbase_kmod_bo *kbase_bo =
       pan_kmod_dev_alloc(dev, sizeof(*kbase_bo));
@@ -1962,12 +1974,12 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
     *    doubles as the mmap offset.
     * The mapping is kept for the whole BO lifetime (see bo_mmap/bo_munmap).
     */
-   void *cpu_ptr = mmap(NULL, va_pages * page_size, PROT_READ | PROT_WRITE,
+   void *cpu_ptr = mmap(NULL, aligned_size, PROT_READ | PROT_WRITE,
                         MAP_SHARED, dev->fd, alloc_gpu_va);
    if (cpu_ptr == MAP_FAILED) {
       mesa_loge("kbase: mmap of BO (cookie/VA 0x%" PRIx64 ", size %" PRIu64
                 ") failed: %s", alloc_gpu_va,
-                va_pages * page_size, strerror(errno));
+                aligned_size, strerror(errno));
 
       /* MEM_FREE works on both real VAs and pending cookies. */
       struct kbase_ioctl_mem_free free_req = { .gpu_addr = alloc_gpu_va };
@@ -1984,7 +1996,7 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
    uint32_t handle = p_atomic_inc_return(&kbase_dev->next_handle);
 
    pan_kmod_bo_init(&kbase_bo->base, dev, exclusive_vm,
-                    va_pages * page_size, kmod_flags, handle);
+                    aligned_size, kmod_flags, handle);
    return &kbase_bo->base;
 
 err_free_bo:
