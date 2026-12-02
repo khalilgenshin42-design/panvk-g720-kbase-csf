@@ -115,6 +115,18 @@ if with_tests
   )
 
   test(
+    'panfrost_kbase_page_align',
+    executable(
+      'panfrost_kbase_page_align_test',
+      files('kmod/tests/test_page_align.c'),
+      c_args : [c_msvc_compat_args, no_override_init_args],
+      gnu_symbol_visibility : 'hidden',
+      include_directories : [inc_include, inc_src, inc_panfrost],
+    ),
+    suite : ['panfrost'],
+  )
+
+  test(
     'panfrost_tests',
     executable(
       'panfrost_tests',
