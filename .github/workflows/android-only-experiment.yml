@@ -42,6 +42,14 @@ jobs:
           grep -q ".shaderClipDistance = false" src/panfrost/vulkan/panvk_vX_physical_device.c
           grep -q ".shaderCullDistance = false" src/panfrost/vulkan/panvk_vX_physical_device.c
 
+      - name: Test Kbase page-alignment overflow guard
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror \
+            -I src/panfrost \
+            src/panfrost/lib/kmod/tests/test_page_align.c \
+            -o /tmp/kbase-page-align-test
+          /tmp/kbase-page-align-test
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
